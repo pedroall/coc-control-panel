@@ -286,12 +286,16 @@ export async function applyAppUpdate(
     if (!check.manifest) {
       throw new Error('Manifesto OTA não encontrado. Clique em Verificar primeiro.');
     }
+    if (!check.manifest.sha256) {
+      throw new Error('Manifesto OTA sem hash SHA-256 (checksum obrigatório no Android).');
+    }
     const bundleUrl = resolveBundleUrl(check.manifest, check.pagesUrl);
     onStatus?.(`Baixando v${check.manifest.version} do GitHub...`);
     const { CapacitorUpdater } = await import('@capgo/capacitor-updater');
     const downloaded = await CapacitorUpdater.download({
       url: bundleUrl,
-      version: check.manifest.version
+      version: check.manifest.version,
+      checksum: check.manifest.sha256
     });
     onStatus?.('Extraindo e aplicando atualização OTA...');
     await CapacitorUpdater.set(downloaded);
