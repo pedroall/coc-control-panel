@@ -269,6 +269,8 @@ export const localProvider = {
       style,
       armyFocus: (payload.armyFocus as ClashAccount['armyFocus']) ?? 'mixed',
       priorityWeights: (payload.priorityWeights as ClashAccount['priorityWeights']) ?? getDefaultWeights(style),
+      entityPriorityOverrides:
+        (payload.entityPriorityOverrides as ClashAccount['entityPriorityOverrides']) ?? {},
       helpers: (payload.helpers as ClashAccount['helpers']) ?? {
         buildersApprentice: 0,
         labAssistant: 0,

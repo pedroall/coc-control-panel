@@ -48,11 +48,44 @@ export function computeOreBottleneckReport(account: ClashAccount): OreBottleneck
       ) / 10
   };
 
-  // Reordena a fila global dando leve prioridade ao ArmyFocus da conta
-  const sortedQueue = [...GLOBAL_EQUIPMENT_UPGRADE_QUEUE].sort((a, b) => {
-    const aFocus = a.armyFocusBonus.includes(account.armyFocus) ? -1.5 : 0;
-    const bFocus = b.armyFocusBonus.includes(account.armyFocus) ? -1.5 : 0;
-    return a.rank + aFocus - (b.rank + bFocus);
+  // Inclui equipamentos com sobrescrita manual >= 1 que não estejam na fila padrão
+  const overrides = account.entityPriorityOverrides ?? {};
+  const queueIds = new Set(GLOBAL_EQUIPMENT_UPGRADE_QUEUE.map((q) => q.equipmentId));
+  const combinedQueue = [...GLOBAL_EQUIPMENT_UPGRADE_QUEUE];
+  for (const [eqId, prio] of Object.entries(overrides)) {
+    if (queueIds.has(eqId) || prio <= 0) continue;
+    const ent = CATALOG_BY_ID[eqId];
+    if (!ent || ent.category !== 'equipment' || !ent.heroId) continue;
+    combinedQueue.push({
+      rank: combinedQueue.length + 1,
+      equipmentId: ent.id,
+      heroId: ent.heroId,
+      rarity: ent.rarity ?? 'common',
+      targetMilestoneLevel: ent.rarity === 'epic' ? 18 : 15,
+      reasonPt: `Prioridade manual (${prio}/10): ${ent.tipPt ?? ent.namePt}`,
+      armyFocusBonus: ['mixed', 'flying', 'ground']
+    });
+  }
+
+  // Reordena a fila global respeitando sobrescritas manuais (10 -> topo, 0 -> final) e o ArmyFocus como preset
+  const sortedQueue = combinedQueue.sort((a, b) => {
+    const aManual = overrides[a.equipmentId];
+    const bManual = overrides[b.equipmentId];
+    const aBase = a.rank + (a.armyFocusBonus.includes(account.armyFocus) ? -1.5 : 0);
+    const bBase = b.rank + (b.armyFocusBonus.includes(account.armyFocus) ? -1.5 : 0);
+    const aKey =
+      typeof aManual === 'number'
+        ? aManual === 0
+          ? 1000 + aBase
+          : (10 - aManual) * 10 - 200 + aBase * 0.1
+        : aBase;
+    const bKey =
+      typeof bManual === 'number'
+        ? bManual === 0
+          ? 1000 + bBase
+          : (10 - bManual) * 10 - 200 + bBase * 0.1
+        : bBase;
+    return aKey - bKey;
   });
 
   const queueEstimates: OreBottleneckReport['queueEstimates'] = [];

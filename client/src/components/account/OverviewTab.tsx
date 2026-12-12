@@ -5,6 +5,8 @@ import {
   Award,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   FlaskConical,
   Gem,
@@ -28,6 +30,7 @@ type AccountTabKey =
   | 'overview'
   | 'timers'
   | 'priorities'
+  | 'manual_priorities'
   | 'magic'
   | 'equipment'
   | 'pets'
@@ -72,6 +75,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     insights;
   const [lens, setLens] = useState<AnalysisLens>('balanced');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [expandBuilderList, setExpandBuilderList] = useState(false);
+  const [expandLabList, setExpandLabList] = useState(false);
+  const [expandPetList, setExpandPetList] = useState(false);
 
   const now = new Date();
   const inCwl = isDateInCwl(account, now);
@@ -101,28 +107,31 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   const topPet = priorities.pets[0];
 
   // Autoanálise: variedade de opções reordenadas pela lente escolhida pelo usuário
-  const selfAnalysisList = useMemo<PriorityRecommendation[]>(() => {
+  const selfAnalysisAll = useMemo<PriorityRecommendation[]>(() => {
     const base = [...priorities.builders];
     switch (lens) {
       case 'offense_heroes':
-        return base
-          .filter((p) => p.category === 'building_offense' || p.category === 'hero')
-          .slice(0, 8);
+        return base.filter((p) => p.category === 'building_offense' || p.category === 'hero');
       case 'schedule_fit':
-        return base
-          .sort((a, b) => Number(Boolean(b.fitsNextWindow)) - Number(Boolean(a.fitsNextWindow)) || b.score - a.score)
-          .slice(0, 8);
+        return base.sort(
+          (a, b) => Number(Boolean(b.fitsNextWindow)) - Number(Boolean(a.fitsNextWindow)) || b.score - a.score
+        );
       case 'quick_fill':
-        return base.sort((a, b) => a.durationHours - b.durationHours).slice(0, 8);
+        return base.sort((a, b) => a.durationHours - b.durationHours);
       case 'core_defenses':
-        return base.filter((p) => p.category === 'defense_core').slice(0, 8);
+        return base.filter((p) => p.category === 'defense_core');
       case 'magic_value':
-        return base.sort((a, b) => b.durationHours - a.durationHours).slice(0, 8);
+        return base.sort((a, b) => b.durationHours - a.durationHours);
       case 'balanced':
       default:
-        return base.slice(0, 8);
+        return base;
     }
   }, [priorities.builders, lens]);
+
+  const selfAnalysisList = useMemo(
+    () => (expandBuilderList ? selfAnalysisAll : selfAnalysisAll.slice(0, 6)),
+    [expandBuilderList, selfAnalysisAll]
+  );
 
   const handleStartUpgrade = async (rec: PriorityRecommendation) => {
     setBusyId(rec.entityId);
@@ -444,13 +453,22 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 <span className="text-slate-300">Critério ativo: {activeLensMeta.hint}.</span>
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('priorities')}
-              className="btn-ghost py-1.5 text-xs"
-            >
-              Ver fila completa <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigateTab('manual_priorities')}
+                className="btn-ghost py-1.5 text-xs"
+              >
+                Ajuste manual
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('priorities')}
+                className="btn-ghost py-1.5 text-xs"
+              >
+                Ver fila completa <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -557,6 +575,26 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 ))}
               </tbody>
             </table>
+            {selfAnalysisAll.length > 6 && (
+              <div className="border-t border-slate-800/70 bg-[#0e121a]/60 px-5 py-2.5 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setExpandBuilderList((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-amber-400 transition-colors hover:bg-slate-800/60 hover:text-amber-300"
+                >
+                  {expandBuilderList ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5" /> Mostrar menos (top 6)
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5" /> Expandir sugestões (+
+                      {selfAnalysisAll.length - 6} opções)
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -589,7 +627,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           </div>
 
           <div className="divide-y divide-slate-800/60">
-            {priorities.lab.slice(0, 3).map((rec) => (
+            {(expandLabList ? priorities.lab : priorities.lab.slice(0, 3)).map((rec) => (
               <div key={rec.entityId} className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <GameIcon entityId={rec.entityId} size={34} />
@@ -613,7 +651,28 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               </div>
             ))}
 
-            {priorities.pets.slice(0, 2).map((rec) => (
+            {priorities.lab.length > 3 && (
+              <div className="py-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => setExpandLabList((v) => !v)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 hover:text-amber-300"
+                >
+                  {expandLabList ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5" /> Recolher pesquisas
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5" /> Mais pesquisas (+
+                      {priorities.lab.length - 3})
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {(expandPetList ? priorities.pets : priorities.pets.slice(0, 2)).map((rec) => (
               <div key={rec.entityId} className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <GameIcon entityId={rec.entityId} size={34} />
@@ -637,6 +696,27 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 </button>
               </div>
             ))}
+
+            {priorities.pets.length > 2 && (
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => setExpandPetList((v) => !v)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:text-emerald-300"
+                >
+                  {expandPetList ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5" /> Recolher pets
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5" /> Mais pets (+
+                      {priorities.pets.length - 2})
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         </section>
 

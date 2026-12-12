@@ -8,6 +8,7 @@ import {
   Shield,
   PawPrint,
   Sliders,
+  SlidersHorizontal,
   UserCog,
   Download
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import { api, subscribeDataChanges, type AccountInsightsResponse } from '../api/
 import { OverviewTab } from './account/OverviewTab';
 import { TimersTab } from './account/TimersTab';
 import { PrioritiesTab } from './account/PrioritiesTab';
+import { ManualPrioritiesTab } from './account/ManualPrioritiesTab';
 import { MagicItemsTab } from './account/MagicItemsTab';
 import { EquipmentTab } from './account/EquipmentTab';
 import { PetsTab } from './account/PetsTab';
@@ -34,6 +36,7 @@ type TabKey =
   | 'overview'
   | 'timers'
   | 'priorities'
+  | 'manual_priorities'
   | 'magic'
   | 'equipment'
   | 'pets'
@@ -106,6 +109,7 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
     { key: 'overview', label: 'Visão Geral', icon: <Compass className="h-4 w-4" /> },
     { key: 'timers', label: 'Timers & Slots', icon: <Clock className="h-4 w-4" /> },
     { key: 'priorities', label: 'Prioridades', icon: <ListOrdered className="h-4 w-4" /> },
+    { key: 'manual_priorities', label: 'Ajuste Manual', icon: <SlidersHorizontal className="h-4 w-4" /> },
     { key: 'magic', label: 'Itens Mágicos', icon: <Sparkles className="h-4 w-4" /> },
     { key: 'equipment', label: 'Equipamentos', icon: <Shield className="h-4 w-4" /> },
     { key: 'pets', label: 'Pets', icon: <PawPrint className="h-4 w-4" /> },
@@ -214,6 +218,9 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
           onSelectAccount={onSelectAccount}
           onRefresh={handleRefresh}
         />
+      )}
+      {tab === 'manual_priorities' && (
+        <ManualPrioritiesTab insights={insights} onRefresh={handleRefresh} />
       )}
       {tab === 'magic' && (
         <MagicItemsTab

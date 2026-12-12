@@ -261,4 +261,26 @@ describe('Clash of Clans Domain Algorithms', () => {
     assert.equal(Math.round((beforeEnd - afterEnd) / 3600_000), 9);
     assert.equal(afterPotion.magicItems.builder_potion, acc.magicItems.builder_potion - 1);
   });
+
+  it('respects manual per-entity priority overrides over preset calculation', () => {
+    const acc = makeSampleAccount({
+      style: 'coringa',
+      entityPriorityOverrides: {
+        cannon: 10,
+        clan_castle: 0,
+        blizzard_axe: 10
+      }
+    });
+    const builders = computePriorities(acc, {
+      slotFilter: 'builder',
+      now: new Date('2026-12-15T12:00:00Z')
+    });
+    assert.equal(builders[0]?.entityId, 'cannon', 'Canhão com prioridade manual 10/10 deve ir ao topo');
+    assert.equal(builders[0]?.manualPriority, 10);
+    const ccIdx = builders.findIndex((r) => r.entityId === 'clan_castle');
+    assert.ok(ccIdx > builders.length - 5, 'Castelo do Clã adiado (0/10) deve ir para o fim da fila');
+
+    const ores = computeOreBottleneckReport(acc);
+    assert.equal(ores.queueEstimates[0]?.equipmentId, 'blizzard_axe', 'Equipamento manual 10/10 deve ir ao topo da fila de minérios');
+  });
 });

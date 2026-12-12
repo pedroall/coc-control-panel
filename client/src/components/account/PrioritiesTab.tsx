@@ -91,7 +91,7 @@ export const PrioritiesTab: React.FC<PrioritiesTabProps> = ({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {(
             [
               ['builders', `Construtores & Heróis (${priorities.builders.length})`],
@@ -193,69 +193,80 @@ export const PrioritiesTab: React.FC<PrioritiesTabProps> = ({
           {list.map((rec, idx) => (
             <div
               key={rec.entityId}
-              className={`card-glass flex flex-wrap items-center justify-between gap-3 p-3.5 ${
+              className={`card-glass flex flex-col gap-3 p-3.5 lg:flex-row lg:items-center lg:justify-between ${
                 rec.cwlBlocked ? 'border-rose-500/40 bg-rose-950/15' : ''
               }`}
             >
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-obsidian-950 text-xs font-black text-amber-400 border border-slate-800">
+              <div className="flex items-start gap-3 min-w-0 flex-1">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-obsidian-950 text-xs font-black text-amber-400 border border-slate-800 num-tabular">
                   #{idx + 1}
                 </div>
-                <GameIcon entityId={rec.entityId} size={44} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-slate-100">{rec.namePt}</span>
-                    <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-amber-300 font-semibold">
+                <GameIcon entityId={rec.entityId} size={42} />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-bold text-sm text-slate-100 leading-snug">{rec.namePt}</span>
+                    <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-amber-300 font-semibold whitespace-nowrap num-tabular">
                       Nv.{rec.currentLevel} → {rec.nextLevel} / {rec.maxLevelForTh}
                     </span>
-                    <span className="text-xs text-slate-400">
-                      ⏱ {fmtHours(rec.durationHours)} •{' '}
-                      <span
-                        className={
-                          rec.resource === 'dark_elixir'
-                            ? 'text-indigo-300'
-                            : rec.resource === 'elixir'
-                              ? 'text-fuchsia-300'
-                              : 'text-amber-300'
-                        }
-                      >
-                        {fmtCost(rec.cost, rec.resource)}
+                    {rec.manualPriority !== undefined && (
+                      <span className="rounded bg-cyan-500/15 border border-cyan-500/30 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300 whitespace-nowrap">
+                        Manual {rec.manualPriority}/10
                       </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400 num-tabular">
+                    <span>⏱ {fmtHours(rec.durationHours)}</span>
+                    <span
+                      className={
+                        rec.resource === 'dark_elixir'
+                          ? 'text-indigo-300 font-medium'
+                          : rec.resource === 'elixir'
+                            ? 'text-fuchsia-300 font-medium'
+                            : 'text-amber-300 font-medium'
+                      }
+                    >
+                      {fmtCost(rec.cost, rec.resource)}
                     </span>
                     {rec.fitsNextWindow && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[11px] text-emerald-300">
-                        <CalendarCheck className="h-3 w-3" /> Encaixa: {rec.fitsWindowLabel}
+                        <CalendarCheck className="h-3 w-3 shrink-0" /> Encaixa: {rec.fitsWindowLabel}
                       </span>
                     )}
                     {rec.cwlBlocked && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2 py-0.5 text-[11px] font-semibold text-rose-300">
-                        <AlertTriangle className="h-3 w-3" /> CWL Ativa
+                        <AlertTriangle className="h-3 w-3 shrink-0" /> CWL Ativa
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 text-xs text-slate-400">
+
+                  <p className="text-xs leading-relaxed text-slate-400">
                     {rec.reasons.slice(0, 2).join(' • ')}
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="text-right mr-1">
-                  <div className="text-sm font-black text-amber-400 num-tabular">{rec.score}</div>
-                  <div className="text-[10px] uppercase text-slate-500">Score</div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5 lg:border-t-0 lg:pt-0 lg:justify-end lg:shrink-0">
+                <div className="flex items-baseline gap-1.5 rounded-lg border border-slate-800 bg-obsidian-950/70 px-2.5 py-1 lg:flex-col lg:items-end lg:gap-0 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:mr-1">
+                  <span className="text-sm font-black text-amber-400 num-tabular leading-tight">
+                    {rec.score}
+                  </span>
+                  <span className="text-[10px] uppercase tracking-wide text-slate-500">Score</span>
                 </div>
-                <MagicUpgradeButton
-                  account={account}
-                  entityId={rec.entityId}
-                  targetLevel={rec.nextLevel}
-                  onApplied={onRefresh}
-                />
-                <button
-                  onClick={() => handleStartUpgrade(rec)}
-                  className="btn-ghost py-1.5 text-xs"
-                >
-                  <Play className="h-3.5 w-3.5 text-emerald-400" /> Iniciar
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <MagicUpgradeButton
+                    account={account}
+                    entityId={rec.entityId}
+                    targetLevel={rec.nextLevel}
+                    onApplied={onRefresh}
+                  />
+                  <button
+                    onClick={() => handleStartUpgrade(rec)}
+                    className="btn-ghost py-1.5 text-xs whitespace-nowrap"
+                  >
+                    <Play className="h-3.5 w-3.5 text-emerald-400" /> Iniciar
+                  </button>
+                </div>
               </div>
             </div>
           ))}

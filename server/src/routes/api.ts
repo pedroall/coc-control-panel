@@ -62,6 +62,7 @@ const CreateAccountSchema = z.object({
       shortUpgrades: z.number().min(1).max(10)
     })
     .optional(),
+  entityPriorityOverrides: z.record(z.string(), z.number().int().min(0).max(10)).optional(),
   helpers: z
     .object({
       buildersApprentice: z.number().int().min(0).max(8),
@@ -515,6 +516,7 @@ export function createApiRouter(store: EncryptedAccountStore, cipher: DbCipher):
       style: d.style,
       armyFocus: d.armyFocus,
       priorityWeights: d.priorityWeights ?? getDefaultWeights(d.style),
+      entityPriorityOverrides: d.entityPriorityOverrides ?? {},
       helpers: d.helpers,
       cwl: d.cwl,
       schedule: d.schedule,

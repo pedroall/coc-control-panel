@@ -141,6 +141,8 @@ export interface ClashAccount {
   style: AccountStyle;
   armyFocus: ArmyFocus;
   priorityWeights: PriorityWeights;
+  /** Sobrescritas manuais de prioridade por entidade (0 = Adiar/Último, 1..10 = prioridade individual; ausente = Auto/Preset) */
+  entityPriorityOverrides?: Record<string, number>;
   helpers: HelperLevels;
   cwl: CwlSettings;
   schedule: PlayWindow[];
@@ -245,6 +247,8 @@ export interface PriorityRecommendation {
   cwlBlocked?: boolean;
   fitsNextWindow?: boolean;
   fitsWindowLabel?: string;
+  /** Quando definido (0..10), indica prioridade ajustada manualmente pelo usuário */
+  manualPriority?: number;
 }
 
 export interface MagicItemRecommendation {

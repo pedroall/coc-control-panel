@@ -216,6 +216,28 @@ export function computePriorities(
       reasons.unshift('CWL ativa: evite colocar Herói para dormir (use Livro/Martelo se disponível)');
     }
 
+    // Sobrescrita manual individual (0 = Adiar, 1..10 = prioridade definida pelo usuário)
+    const manualRaw = account.entityPriorityOverrides?.[entity.id];
+    const manualPriority =
+      typeof manualRaw === 'number' && Number.isFinite(manualRaw)
+        ? Math.max(0, Math.min(10, Math.round(manualRaw)))
+        : undefined;
+
+    if (manualPriority !== undefined) {
+      if (manualPriority === 0) {
+        score = Math.max(1, Math.round(score * 0.15 * 10) / 10);
+        reasons.unshift('Prioridade manual: Adiar (0/10)');
+      } else {
+        const tieBreaker =
+          lagRatio * 4 +
+          (fit.fits ? 3 : 0) +
+          (activeEntityIds.has(entity.id) && maxCount <= 1 ? -12 : 0) +
+          (cwlBlocked ? -40 : 0);
+        score = manualPriority * 18 + tieBreaker;
+        reasons.unshift(`Prioridade manual: ${manualPriority}/10`);
+      }
+    }
+
     if (entity.tipPt && reasons.length < 3) {
       reasons.push(entity.tipPt);
     }
@@ -235,7 +257,8 @@ export function computePriorities(
       reasons,
       cwlBlocked,
       fitsNextWindow: fit.fits,
-      fitsWindowLabel: fit.label
+      fitsWindowLabel: fit.label,
+      manualPriority
     });
   }
 
