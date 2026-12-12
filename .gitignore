@@ -11,8 +11,8 @@ dist/
 .env
 .env.local
 .env.*.local
-certs/
-data/
+/certs/
+/data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
