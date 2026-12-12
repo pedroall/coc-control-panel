@@ -1,0 +1,139 @@
+import { existsSync, readFileSync } from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import { resolve } from 'node:path';
+import express from 'express';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import { config, ROOT_DIR } from './config.js';
+import { DbCipher } from './db/crypto.js';
+import { EncryptedAccountStore } from './db/database.js';
+import { createApiRouter } from './routes/api.js';
+
+const app = express();
+
+if (config.trustProxy) {
+  app.set('trust proxy', 1);
+}
+
+// Headers de segurança modernos (HSTS, CSP, Permissions-Policy para microfone apenas self)
+app.use(
+  helmet({
+    hsts: config.tlsEnabled
+      ? { maxAge: 31536000, includeSubDomains: true, preload: true }
+      : false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'https://api-assets.clashofclans.com'],
+        connectSrc: ["'self'", 'https:', ...config.corsOrigins],
+        workerSrc: ["'self'"]
+      }
+    }
+  })
+);
+
+app.use((_req, res, next) => {
+  res.setHeader('Permissions-Policy', 'microphone=(), camera=(), geolocation=()');
+  next();
+});
+
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      // Permite chamadas sem Origin (apps nativos/Capacitor), localhost, GitHub Pages ou origens listadas no .env
+      if (
+        !origin ||
+        config.corsOrigins.includes(origin) ||
+        origin.startsWith('https://localhost') ||
+        origin.startsWith('capacitor://') ||
+        origin.endsWith('.github.io')
+      ) {
+        cb(null, true);
+        return;
+      }
+      cb(null, false);
+    },
+    credentials: true
+  })
+);
+app.use(cookieParser());
+app.use(express.json({ limit: '4mb' }));
+
+// Banco de dados SQLite criptografado (AES-256-GCM com chave derivada do .env)
+const cipher = new DbCipher(config.dbEncryptionKey, config.dbEncryptionSalt);
+const store = new EncryptedAccountStore(config.dbPath, cipher);
+
+app.use('/api', createApiRouter(store, cipher));
+
+// Serve o frontend PWA compilado quando existir (client/dist)
+const clientDist = resolve(ROOT_DIR, 'client/dist');
+if (existsSync(clientDist)) {
+  app.use(express.static(clientDist));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) {
+      next();
+      return;
+    }
+    res.sendFile(resolve(clientDist, 'index.html'));
+  });
+}
+
+let server: https.Server | http.Server;
+
+if (config.tlsEnabled) {
+  if (!existsSync(config.tlsKeyPath) || !existsSync(config.tlsCertPath)) {
+    console.error(
+      `[TLS] Certificados não encontrados em ${config.tlsKeyPath} / ${config.tlsCertPath}. Execute: npm run certs:dev`
+    );
+    process.exit(1);
+  }
+
+  server = https.createServer(
+    {
+      key: readFileSync(config.tlsKeyPath),
+      cert: readFileSync(config.tlsCertPath),
+      // TLS Moderno: TLS 1.2 (AEAD) + TLS 1.3 preferencial
+      minVersion: 'TLSv1.2',
+      maxVersion: 'TLSv1.3',
+      ciphers: [
+        'TLS_AES_256_GCM_SHA384',
+        'TLS_CHACHA20_POLY1305_SHA256',
+        'TLS_AES_128_GCM_SHA256',
+        'ECDHE-ECDSA-AES256-GCM-SHA384',
+        'ECDHE-RSA-AES256-GCM-SHA384',
+        'ECDHE-ECDSA-CHACHA20-POLY1305',
+        'ECDHE-ECDSA-AES128-GCM-SHA256'
+      ].join(':')
+    },
+    app
+  );
+} else {
+  server = http.createServer(app);
+}
+
+server.listen(config.port, config.host, () => {
+  const proto = config.tlsEnabled ? 'https' : 'http';
+  console.log('===============================================================');
+  console.log(` Clash Control Panel Backend (${proto.toUpperCase()} / TLS 1.3)`);
+  console.log(` URL: ${proto}://localhost:${config.port}`);
+  console.log(` DB Criptografado: ${config.dbPath}`);
+  console.log(
+    ` Auto-Update GitHub Pages: ${config.githubPagesUrl || 'Configurável via UI ou .env (GITHUB_PAGES_URL)'}`
+  );
+  console.log('===============================================================');
+});
+
+const shutdown = () => {
+  console.log('\n[Server] Encerrando com segurança...');
+  server.close(() => {
+    store.close();
+    process.exit(0);
+  });
+};
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

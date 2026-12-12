@@ -1,0 +1,28 @@
+{
+  "name": "clash-control-panel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Painel multi-conta e agenda inteligente não oficial (companion) para Clash of Clans (APK Android + PWA + GitHub Pages + Localhost HTTPS/TLS 1.3)",
+  "license": "GPL-3.0-or-later",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "npm run certs:dev && concurrently -n SERVER,CLIENT -c yellow,cyan \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
+    "build": "npm run build --workspace=shared && npm run build --workspace=server && npm run build --workspace=client",
+    "start": "npm run start --workspace=server",
+    "test": "npm run test --workspace=shared && npm run test --workspace=server",
+    "certs:dev": "node scripts/generate-dev-certs.mjs",
+    "ota:pack": "node scripts/package-ota-release.mjs",
+    "build:pages": "npm run build --workspace=shared && npm run build --workspace=client && node scripts/package-ota-release.mjs",
+    "android:setup-sdk": "node scripts/setup-android-sdk.mjs",
+    "android:sync": "npm run build --workspace=shared && npm run android:sync --workspace=client",
+    "android:apk": "npm run build --workspace=shared && npm run android:apk --workspace=client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2"
+  }
+}

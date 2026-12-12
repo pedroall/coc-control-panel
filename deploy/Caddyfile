@@ -1,0 +1,14 @@
+# Alternativa zero-config: Caddy gerencia HTTPS + TLS 1.3 + Let's Encrypt automaticamente
+clash.seudominio.com {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "microphone=(), camera=(), geolocation=()"
+    }
+
+    reverse_proxy 127.0.0.1:8443
+}

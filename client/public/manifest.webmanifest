@@ -1,0 +1,19 @@
+{
+  "name": "Clash Control Panel",
+  "short_name": "Clash Panel",
+  "description": "Painel não oficial de controle multi-conta, agenda inteligente, otimizador de itens mágicos, equipamentos e pets para Clash of Clans.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090b10",
+  "theme_color": "#f59e0b",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icons/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

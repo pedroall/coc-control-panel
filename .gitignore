@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs
+dist/
+**/dist/
+*.tsbuildinfo
+
+# Secrets & local runtime data
+.env
+.env.local
+.env.*.local
+certs/
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Local media / optional directories
+assets/official/*
+!assets/official/.gitkeep
+client/public/game-assets/official/*
+!client/public/game-assets/official/.gitkeep
+
+# Local tooling & temporary files
+.agents/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.deb
+*.log
+.DS_Store
+Thumbs.db
