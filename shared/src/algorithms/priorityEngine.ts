@@ -2,7 +2,8 @@ import {
   COC_CATALOG,
   estimateUpgradeCost,
   estimateUpgradeHours,
-  getMaxLevelForTh
+  getMaxLevelForTh,
+  MAX_TOWN_HALL
 } from '../data/cocCatalog.js';
 import type {
   ClashAccount,
@@ -107,6 +108,72 @@ function getCategoryWeight(category: EntityCategory, weights: PriorityWeights): 
   }
 }
 
+/**
+ * Identifica construções que são pré-requisito obrigatório para subir de Centro de Vila
+ * (ex: fusões obrigatórias de defesas no CV16/17/18/19 e depósitos para comportar o custo do próximo CV).
+ * Em contas Coringa, ficam abaixo de Exército/Heróis e acima das Defesas Core mais fortes.
+ */
+export function getTownHallUpgradeRequirement(
+  entityId: string,
+  townHall: number,
+  currentLevel: number,
+  maxForTh: number
+): { reasonPt: string } | null {
+  if (townHall >= MAX_TOWN_HALL || currentLevel >= maxForTh) return null;
+
+  switch (entityId) {
+    case 'cannon':
+      if (townHall >= 14 && townHall <= 17 && currentLevel < Math.min(21, maxForTh)) {
+        return {
+          reasonPt: 'Obrigatório p/ subir de CV (fusão Canhão Ricochete / Multi-Engrenagem)'
+        };
+      }
+      return null;
+    case 'archer_tower':
+      if (townHall >= 14 && townHall <= 17 && currentLevel < Math.min(21, maxForTh)) {
+        return {
+          reasonPt: 'Obrigatório p/ subir de CV (fusão Torre Multi-Arqueira / Multi-Engrenagem)'
+        };
+      }
+      return null;
+    case 'eagle_artillery':
+      if (townHall >= 15 && townHall <= 16 && currentLevel < Math.min(7, maxForTh)) {
+        return {
+          reasonPt: 'Obrigatório p/ subir ao CV17 (fusão da Artilharia Águia no CV)'
+        };
+      }
+      return null;
+    case 'wizard_tower':
+      if (townHall >= 16 && townHall <= 18 && currentLevel < Math.min(17, maxForTh)) {
+        return {
+          reasonPt: 'Obrigatório p/ subir ao CV18 (fusão na Torre do Super Mago)'
+        };
+      }
+      return null;
+    case 'scattershot':
+      if (townHall >= 17 && townHall <= 18) {
+        return {
+          reasonPt: 'Obrigatório p/ subir ao CV19 (fusão na Torre de Fogos)'
+        };
+      }
+      return null;
+    case 'multi_archer_tower':
+      if (townHall === 18) {
+        return {
+          reasonPt: 'Obrigatório p/ subir ao CV19 (fusão na Torre de Fogos)'
+        };
+      }
+      return null;
+    case 'gold_storage':
+    case 'elixir_storage':
+      return {
+        reasonPt: 'Obrigatório p/ subir de CV (capacidade de recursos para o próximo CV)'
+      };
+    default:
+      return null;
+  }
+}
+
 export interface PriorityOptions {
   slotFilter?: UpgradeSlotType;
   categoryFilter?: EntityCategory[];
@@ -156,11 +223,21 @@ export function computePriorities(
     const sliderWeight = getCategoryWeight(entity.category, weights);
 
     let score = styleBase * 5.2 + armyBase * 3.8 + sliderWeight * 3.2;
+    let thUpgradePrereq = false;
 
     if (account.style === 'coringa') {
+      const thReq = getTownHallUpgradeRequirement(
+        entity.id,
+        account.townHall,
+        currentLevel,
+        maxForTh
+      );
       if (entity.category === 'hero' || entity.category === 'building_offense') {
         score += 14;
         reasons.push('Prioridade Coringa (Ofensiva/Heróis)');
+      } else if (thReq) {
+        thUpgradePrereq = true;
+        reasons.unshift(thReq.reasonPt);
       } else if (entity.category === 'defense_standard' || entity.category === 'trap') {
         score -= 18;
         reasons.push('Defesa leve adiada no modo Coringa');
@@ -206,6 +283,16 @@ export function computePriorities(
     // Bônus para upgrades curtos se o usuário preferir encaixe rápido
     if (durationHours <= 24 && weights.shortUpgrades >= 7) {
       score += 5;
+    }
+
+    // Em contas Coringa, ancora pré-requisitos de CV estritamente entre Exército/Heróis (128+)
+    // e as Defesas Core mais fortes (~108–117)
+    if (thUpgradePrereq) {
+      const activePenalty = activeEntityIds.has(entity.id) && maxCount <= 1 ? -40 : 0;
+      const fitBonus = fit.fits ? 1.5 : 0;
+      const isMergeDefense = entity.category !== 'building_resource';
+      // Fusões obrigatórias ficam ligeiramente acima dos depósitos (ambos entre 120 e 125.5)
+      score = (isMergeDefense ? 121.5 : 120) + lagRatio * 2.5 + fitBonus + activePenalty;
     }
 
     // Regra de CWL: bloqueia / penaliza heróis durante CWL (mas sinaliza uso de Livro de Heróis)
@@ -258,7 +345,8 @@ export function computePriorities(
       cwlBlocked,
       fitsNextWindow: fit.fits,
       fitsWindowLabel: fit.label,
-      manualPriority
+      manualPriority,
+      thUpgradePrereq: thUpgradePrereq || undefined
     });
   }
 

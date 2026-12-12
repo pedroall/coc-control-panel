@@ -208,6 +208,11 @@ export const PrioritiesTab: React.FC<PrioritiesTabProps> = ({
                     <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-amber-300 font-semibold whitespace-nowrap num-tabular">
                       Nv.{rec.currentLevel} → {rec.nextLevel} / {rec.maxLevelForTh}
                     </span>
+                    {rec.thUpgradePrereq && (
+                      <span className="rounded bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 whitespace-nowrap">
+                        Prereq. CV
+                      </span>
+                    )}
                     {rec.manualPriority !== undefined && (
                       <span className="rounded bg-cyan-500/15 border border-cyan-500/30 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300 whitespace-nowrap">
                         Manual {rec.manualPriority}/10

@@ -249,6 +249,8 @@ export interface PriorityRecommendation {
   fitsWindowLabel?: string;
   /** Quando definido (0..10), indica prioridade ajustada manualmente pelo usuário */
   manualPriority?: number;
+  /** Em contas Coringa, indica construção obrigatória para subir de CV (ex: fusões ou depósitos) */
+  thUpgradePrereq?: boolean;
 }
 
 export interface MagicItemRecommendation {

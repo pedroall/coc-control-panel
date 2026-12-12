@@ -283,4 +283,42 @@ describe('Clash of Clans Domain Algorithms', () => {
     const ores = computeOreBottleneckReport(acc);
     assert.equal(ores.queueEstimates[0]?.equipmentId, 'blizzard_axe', 'Equipamento manual 10/10 deve ir ao topo da fila de minérios');
   });
+
+  it('ranks TH-upgrade merge prerequisites below army/offense and above strongest core defenses in Coringa mode', () => {
+    const accTh16 = makeSampleAccount({
+      townHall: 16,
+      style: 'coringa',
+      activeUpgrades: [],
+      levels: {
+        army_camp: { entityId: 'army_camp', level: 10 },
+        barracks: { entityId: 'barracks', level: 15 },
+        cannon: { entityId: 'cannon', level: 18 },
+        archer_tower: { entityId: 'archer_tower', level: 18 },
+        eagle_artillery: { entityId: 'eagle_artillery', level: 5 },
+        wizard_tower: { entityId: 'wizard_tower', level: 13 },
+        monolith: { entityId: 'monolith', level: 2 },
+        inferno_tower: { entityId: 'inferno_tower', level: 8 },
+        mortar: { entityId: 'mortar', level: 12 }
+      }
+    });
+    const list = computePriorities(accTh16, {
+      slotFilter: 'builder',
+      now: new Date('2026-12-15T12:00:00Z')
+    });
+    const idxOf = (id: string) => list.findIndex((r) => r.entityId === id);
+
+    // 1. Exército / Ofensiva acima dos pré-requisitos de CV
+    assert.ok(idxOf('army_camp') < idxOf('cannon'), 'Acampamento deve ficar acima de Canhão (fusão)');
+    assert.ok(idxOf('barracks') < idxOf('eagle_artillery'), 'Quartel deve ficar acima de Águia (fusão)');
+
+    // 2. Pré-requisitos de fusão de CV acima das defesas core mais fortes
+    assert.ok(idxOf('cannon') < idxOf('monolith'), 'Canhão p/ fusão deve ficar acima do Monólito');
+    assert.ok(idxOf('archer_tower') < idxOf('monolith'), 'Torre Arqueira p/ fusão deve ficar acima do Monólito');
+    assert.ok(idxOf('eagle_artillery') < idxOf('monolith'), 'Artilharia Águia p/ CV17 deve ficar acima do Monólito');
+    assert.ok(idxOf('wizard_tower') < idxOf('monolith'), 'Torre do Mago p/ Super Mago deve ficar acima do Monólito');
+    assert.equal(list[idxOf('cannon')]?.thUpgradePrereq, true);
+
+    // 3. Defesas Core acima de defesas leves não obrigatórias
+    assert.ok(idxOf('monolith') < idxOf('mortar'), 'Monólito deve ficar acima do Morteiro');
+  });
 });
