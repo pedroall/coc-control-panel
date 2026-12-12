@@ -5,11 +5,13 @@ import {
   applyMagicItemUpgrade,
   applyMagicPotionToAccount,
   buildConsolidatedSchedule,
+  CATALOG_BY_ID,
   computeLeagueMedalsPlan,
   computeMagicItemRecommendations,
   computeOreBottleneckReport,
   computePriorities,
   getDefaultWeights,
+  getMaxLevelForTh,
   parseGameJsonAndDiff,
   type ClashAccount
 } from './index.js';
@@ -320,5 +322,51 @@ describe('Clash of Clans Domain Algorithms', () => {
 
     // 3. Defesas Core acima de defesas leves não obrigatórias
     assert.ok(idxOf('monolith') < idxOf('mortar'), 'Monólito deve ficar acima do Morteiro');
+  });
+
+  it('matches official per-TH max levels across buildings, defenses, traps, heroes, spells, sieges and pets', () => {
+    const maxAt = (id: string, th: number) => getMaxLevelForTh(CATALOG_BY_ID[id], th);
+
+    // Estruturas ofensivas & recursos
+    assert.equal(maxAt('clan_castle', 4), 2);
+    assert.equal(maxAt('clan_castle', 19), 15);
+    assert.equal(maxAt('army_camp', 18), 14);
+    assert.equal(maxAt('hero_hall', 4), 1);
+    assert.equal(maxAt('squad_barracks', 19), 12);
+    assert.equal(maxAt('spell_factory', 17), 10);
+    assert.equal(maxAt('dark_spell_factory', 15), 8);
+    assert.equal(maxAt('barracks', 17), 19);
+    assert.equal(maxAt('dark_barracks', 16), 13);
+    assert.equal(maxAt('workshop', 17), 9);
+    assert.equal(maxAt('blacksmith', 17), 10);
+    assert.equal(maxAt('gold_mine', 18), 18);
+    assert.equal(maxAt('dark_elixir_drill', 18), 12);
+
+    // Defesas & Armadilhas
+    assert.equal(maxAt('eagle_artillery', 16), 7);
+    assert.equal(maxAt('eagle_artillery', 17), 0); // fundida ao CV17+
+    assert.equal(maxAt('cannon', 19), 21);
+    assert.equal(maxAt('wizard_tower', 19), 17);
+    assert.equal(maxAt('spell_tower', 17), 4);
+    assert.equal(maxAt('guardian_shrine', 18), 0);
+    assert.equal(maxAt('guardian_shrine', 19), 1);
+    assert.equal(maxAt('spring_trap', 11), 6);
+    assert.equal(maxAt('spring_trap', 19), 14);
+    assert.equal(maxAt('skeleton_trap', 19), 6);
+
+    // Heróis, Feitiços, Cerco e Pets
+    assert.equal(maxAt('barbarian_king', 4), 1);
+    assert.equal(maxAt('barbarian_king', 14), 85);
+    assert.equal(maxAt('archer_queen', 8), 10);
+    assert.equal(maxAt('archer_queen', 14), 85);
+    assert.equal(maxAt('grand_warden', 14), 60);
+    assert.equal(maxAt('totem_spell', 16), 2);
+    assert.equal(maxAt('totem_spell', 19), 5);
+    assert.equal(maxAt('earthquake_spell', 18), 8);
+    assert.equal(maxAt('battle_blimp', 18), 6);
+    assert.equal(maxAt('sky_wagon', 18), 4);
+    assert.equal(maxAt('ruin_witch', 19), 5);
+    assert.equal(maxAt('angry_jelly', 18), 15);
+    assert.equal(maxAt('frosty', 17), 15);
   });
 });
