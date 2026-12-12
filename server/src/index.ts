@@ -69,6 +69,13 @@ const store = new EncryptedAccountStore(config.dbPath, cipher);
 
 app.use('/api', createApiRouter(store, cipher));
 
+// Serve ícones locais opcionais de client/public/game-assets/official antes do client/dist,
+// preservando os ícones do usuário mesmo após updates OTA vindos do GitHub Pages
+const localOfficialAssets = resolve(ROOT_DIR, 'client/public/game-assets/official');
+if (existsSync(localOfficialAssets)) {
+  app.use('/game-assets/official', express.static(localOfficialAssets, { maxAge: '7d' }));
+}
+
 // Serve o frontend PWA compilado quando existir (client/dist)
 const clientDist = resolve(ROOT_DIR, 'client/dist');
 if (existsSync(clientDist)) {

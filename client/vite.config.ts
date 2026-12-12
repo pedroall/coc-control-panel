@@ -3,16 +3,38 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-const certsDir = resolve(__dirname, '../certs');
+const rootDir = resolve(__dirname, '..');
+const certsDir = resolve(rootDir, 'certs');
 const keyPath = resolve(certsDir, 'dev-key.pem');
 const certPath = resolve(certsDir, 'dev-cert.pem');
 const hasDevCerts = existsSync(keyPath) && existsSync(certPath);
+
+function readRootEnvVar(name: string): string {
+  const fromEnv = process.env[name]?.trim();
+  if (fromEnv) return fromEnv;
+  const envFile = resolve(rootDir, '.env');
+  if (!existsSync(envFile)) return '';
+  for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq === -1) continue;
+    if (trimmed.slice(0, eq).trim() === name) {
+      return trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
+    }
+  }
+  return '';
+}
 
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as {
   version?: string;
 };
 const appVersion = (process.env.VITE_APP_VERSION || pkg.version || '1.0.0').trim();
-const defaultPagesUrl = (process.env.VITE_PAGES_URL || '').trim().replace(/\/+$/, '');
+const defaultPagesUrl = (
+  readRootEnvVar('VITE_PAGES_URL') || readRootEnvVar('GITHUB_PAGES_URL')
+)
+  .trim()
+  .replace(/\/+$/, '');
 
 export default defineConfig({
   // Caminhos relativos permitem rodar o mesmo build em GitHub Pages (/repo/), Localhost (/) e APK OTA!

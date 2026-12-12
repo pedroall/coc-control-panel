@@ -65,7 +65,7 @@ Arquivos prontos de reverse proxy com TLS 1.3 e HSTS estão em `deploy/nginx.con
 Consulte [`MOBILE_APK.md`](./MOBILE_APK.md).
 
 ### 4. Ícones do Jogo (Separação GPL vs Fan Content Policy)
-Os ícones proprietários da Supercell **não** são incluídos no repositório nem em releases/OTA/GitHub Pages, garantindo separação total da licença GPLv3. A interface utiliza emblemas vetoriais próprios (SVG) e/ou URLs oficiais retornadas pela API do jogo. Consulte [`assets/ASSETS_LICENSE.md`](./assets/ASSETS_LICENSE.md) para detalhes.
+Os ícones oficiais em `client/public/game-assets/official/` provêm exclusivamente do **Supercell Fan Kit** (`https://fankit.supercell.com`) e estão **explicitamente excluídos da licença GNU GPLv3**, sendo utilizados apenas de forma não-comercial sob a **Supercell Fan Content Policy** (consulte [`assets/ASSETS_LICENSE.md`](./assets/ASSETS_LICENSE.md) e [`client/public/game-assets/official/LICENSE.md`](./client/public/game-assets/official/LICENSE.md)). Caso algum ícone não esteja presente, o app exibe automaticamente URLs da API oficial ou emblemas vetoriais SVG próprios.
 
 ---
 

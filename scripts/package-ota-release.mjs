@@ -51,18 +51,9 @@ dist_dir, out_zip = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(out_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
     for root, dirs, files in os.walk(dist_dir):
         rel_root = os.path.relpath(root, dist_dir)
-        if (
-            rel_root == 'ota'
-            or rel_root.startswith('ota' + os.sep)
-            or rel_root == os.path.join('game-assets', 'official')
-            or rel_root.startswith(os.path.join('game-assets', 'official') + os.sep)
-        ):
+        if rel_root == 'ota' or rel_root.startswith('ota' + os.sep):
             continue
-        dirs[:] = [
-            d for d in dirs
-            if not (rel_root == '.' and d == 'ota')
-            and not (rel_root == 'game-assets' and d == 'official')
-        ]
+        dirs[:] = [d for d in dirs if not (rel_root == '.' and d == 'ota')]
         for f in sorted(files):
             if f == '.nojekyll':
                 continue
@@ -77,10 +68,7 @@ const py = spawnSync('python3', ['-c', pyZipScript, DIST_DIR, BUNDLE_ZIP], {
 
 if (py.status !== 0) {
   // Fallback para binário zip caso python3 não esteja disponível
-  const z = spawnSync(
-    'zip',
-    ['-r', '-q', BUNDLE_ZIP, '.', '-x', 'ota/*', 'game-assets/official/*', '.nojekyll'],
-    {
+  const z = spawnSync('zip', ['-r', '-q', BUNDLE_ZIP, '.', '-x', 'ota/*', '.nojekyll'], {
     cwd: DIST_DIR,
     encoding: 'utf8'
   });

@@ -17,8 +17,9 @@ O **Clash Control Panel** roda **100% autônomo no celular**, sem depender de se
 
 ### Comandos
 ```bash
-# (Opcional) Embutir a URL do seu GitHub Pages direto no build do APK para updates automáticos desde o 1º boot:
-export VITE_PAGES_URL="https://seu-usuario.github.io/clash_of_clans_control_panel"
+# A URL do GitHub Pages é lida automaticamente de GITHUB_PAGES_URL (ou VITE_PAGES_URL) no .env da raiz.
+# Opcionalmente, você pode sobrescrevê-la na linha de comando:
+# export VITE_PAGES_URL="https://seu-usuario.github.io/seu-repo"
 
 # 1. Instalar o Android SDK caso ainda não tenha
 npm run android:setup-sdk

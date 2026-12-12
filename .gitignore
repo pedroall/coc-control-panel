@@ -20,8 +20,6 @@ dist/
 # Local media / optional directories
 assets/official/*
 !assets/official/.gitkeep
-client/public/game-assets/official/*
-!client/public/game-assets/official/.gitkeep
 
 # Local tooling & temporary files
 .agents/
