@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "android:sync": "npm run build && cap sync android",
-    "android:apk": "npm run android:sync && node ../scripts/build-android-apk.mjs"
+    "android:apk": "npm run android:sync && node ../scripts/build-android-apk.mjs --release",
+    "android:apk:debug": "npm run android:sync && node ../scripts/build-android-apk.mjs --debug"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.1",

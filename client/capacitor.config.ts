@@ -1,12 +1,15 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
+const capgoPublicKey = (process.env.CAPGO_PUBLIC_KEY || '').trim();
+
 const config: CapacitorConfig = {
   appId: 'com.clashcontrol.panel',
   appName: 'Clash Control Panel',
   webDir: 'dist',
   server: {
     androidScheme: 'https',
-    cleartext: true
+    // Segurança: bloqueia qualquer tráfego HTTP em texto claro (exige HTTPS/TLS)
+    cleartext: false
   },
   plugins: {
     LocalNotifications: {
@@ -15,7 +18,8 @@ const config: CapacitorConfig = {
     },
     CapacitorUpdater: {
       autoUpdate: false,
-      statsUrl: ''
+      statsUrl: '',
+      ...(capgoPublicKey ? { publicKey: capgoPublicKey } : {})
     }
   }
 };

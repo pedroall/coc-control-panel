@@ -8,6 +8,8 @@ export interface OtaManifest {
   buildDate: string;
   bundleUrl: string;
   sha256?: string;
+  signatureAlg?: string;
+  signature?: string;
   releaseNotes?: string;
 }
 
@@ -25,6 +27,179 @@ export interface UpdateCheckResult {
 let swRegistration: ServiceWorkerRegistration | null = null;
 let initialized = false;
 let activeOtaVersion: string | null = null;
+
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
+
+export function getPinnedOtaHosts(): string[] {
+  if (typeof __ALLOWED_OTA_HOSTS__ !== 'undefined' && Array.isArray(__ALLOWED_OTA_HOSTS__)) {
+    return __ALLOWED_OTA_HOSTS__.map((h) => h.trim().toLowerCase()).filter(Boolean);
+  }
+  const def = getDefaultGithubPagesUrl();
+  if (def) {
+    try {
+      const parsed = new URL(def);
+      if (parsed.protocol === 'https:' && parsed.hostname) {
+        return [parsed.hostname.toLowerCase()];
+      }
+    } catch {
+      // ignora
+    }
+  }
+  return [];
+}
+
+export function getEmbeddedOtaPublicKey(): string {
+  return typeof __OTA_PUBLIC_KEY__ !== 'undefined' ? __OTA_PUBLIC_KEY__.trim() : '';
+}
+
+export function isOtaSignatureEnforced(): boolean {
+  return getEmbeddedOtaPublicKey().length > 0;
+}
+
+/**
+ * Valida estritamente URLs de atualização OTA:
+ * 1) Exige protocolo https:// (bloqueia HTTP cleartext / MitM)
+ * 2) Quando há host fixado no build (ex.: pedroall.github.io), bloqueia domínios não autorizados.
+ */
+export function validateOtaPagesUrl(rawUrl: string): { ok: true; normalized: string; url: URL } | { ok: false; error: string } {
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return { ok: false, error: 'URL do GitHub Pages não configurada.' };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'URL do GitHub Pages inválida.' };
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return {
+      ok: false,
+      error: 'Segurança OTA: apenas URLs HTTPS (https://) são permitidas para atualizações.'
+    };
+  }
+
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'Segurança OTA: credenciais embutidas na URL não são permitidas.' };
+  }
+
+  const allowedHosts = getPinnedOtaHosts();
+  const host = parsed.hostname.toLowerCase();
+  if (allowedHosts.length > 0 && !allowedHosts.includes(host)) {
+    return {
+      ok: false,
+      error: `Segurança OTA: domínio "${host}" bloqueado. Este build aceita apenas: ${allowedHosts.join(', ')}.`
+    };
+  }
+
+  return { ok: true, normalized: trimmed, url: parsed };
+}
+
+/**
+ * Resolve e valida o bundleUrl do manifesto:
+ * exige HTTPS e o mesmo host confiável do pagesUrl (ou lista de hosts permitidos).
+ */
+function resolveAndValidateBundleUrl(manifest: OtaManifest, pagesUrl: string): string {
+  const baseCheck = validateOtaPagesUrl(pagesUrl);
+  if (!baseCheck.ok) {
+    throw new Error(baseCheck.error);
+  }
+
+  const rawBundle = (manifest.bundleUrl || '').trim();
+  if (!rawBundle) {
+    throw new Error('Manifesto OTA sem bundleUrl.');
+  }
+
+  let resolved: URL;
+  if (/^https?:\/\//i.test(rawBundle)) {
+    resolved = new URL(rawBundle);
+  } else {
+    const cleanRel = rawBundle.replace(/^\/+/, '');
+    resolved = new URL(`${baseCheck.normalized}/${cleanRel}`);
+  }
+
+  if (resolved.protocol !== 'https:') {
+    throw new Error('Segurança OTA: bundleUrl precisa usar obrigatoriamente HTTPS.');
+  }
+
+  const allowedHosts = getPinnedOtaHosts();
+  const expectedHosts = allowedHosts.length > 0 ? allowedHosts : [baseCheck.url.hostname.toLowerCase()];
+  const bundleHost = resolved.hostname.toLowerCase();
+  if (!expectedHosts.includes(bundleHost)) {
+    throw new Error(
+      `Segurança OTA: bundleUrl aponta para domínio não autorizado (${bundleHost}). Esperado: ${expectedHosts.join(', ')}.`
+    );
+  }
+
+  return resolved.toString();
+}
+
+function pemToArrayBuffer(pem: string): ArrayBuffer {
+  const b64 = pem
+    .replace(/-----BEGIN PUBLIC KEY-----/g, '')
+    .replace(/-----END PUBLIC KEY-----/g, '')
+    .replace(/\s+/g, '');
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function base64ToUint8Array(b64: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(b64.trim());
+  const buf = new ArrayBuffer(bin.length);
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/**
+ * Verifica assinatura criptográfica assimétrica ECDSA P-256 (SHA-256) sobre o manifesto OTA
+ * quando uma chave pública foi embutida no build (__OTA_PUBLIC_KEY__).
+ */
+async function verifyManifestAsymmetricSignature(manifest: OtaManifest): Promise<void> {
+  const publicKeyPem = getEmbeddedOtaPublicKey();
+  if (!publicKeyPem) return;
+
+  if (!manifest.signature || manifest.signatureAlg !== 'ECDSA-P256-SHA256') {
+    throw new Error(
+      'Segurança OTA: este build exige assinatura criptográfica ECDSA-P256-SHA256 válida no manifesto.'
+    );
+  }
+
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    throw new Error('Segurança OTA: WebCrypto indisponível para validar assinatura digital.');
+  }
+
+  const key = await crypto.subtle.importKey(
+    'spki',
+    pemToArrayBuffer(publicKeyPem),
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['verify']
+  );
+
+  const canonicalPayload = `coc-panel-ota-v1\n${manifest.version}\n${manifest.sha256}\n${manifest.bundleUrl}`;
+  const payloadBytes = new TextEncoder().encode(canonicalPayload);
+  const sigBytes = base64ToUint8Array(manifest.signature);
+
+  const valid = await crypto.subtle.verify(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    key,
+    sigBytes,
+    payloadBytes
+  );
+
+  if (!valid) {
+    throw new Error('Segurança OTA: assinatura digital ECDSA inválida! Atualização bloqueada.');
+  }
+}
 
 export function getAppTarget(): AppTarget {
   if (isCapacitorNative()) return 'apk';
@@ -60,15 +235,6 @@ export function resolveConfiguredPagesUrl(overridePagesUrl?: string): string {
   const fromSettings = (getConnectionSettings().githubPagesUrl || '').trim().replace(/\/+$/, '');
   if (fromSettings) return fromSettings;
   return getDefaultGithubPagesUrl();
-}
-
-function resolveBundleUrl(manifest: OtaManifest, pagesUrl: string): string {
-  if (manifest.bundleUrl.startsWith('http://') || manifest.bundleUrl.startsWith('https://')) {
-    return manifest.bundleUrl;
-  }
-  const cleanBase = pagesUrl.replace(/\/+$/, '');
-  const cleanRel = manifest.bundleUrl.replace(/^\/+/, '');
-  return `${cleanBase}/${cleanRel}`;
 }
 
 /**
@@ -148,7 +314,7 @@ export async function initAutoUpdater(
 }
 
 /**
- * Verifica se há uma nova versão publicada no GitHub Pages / Releases ou no Service Worker.
+ * Verifica se há uma nova versão publicada no GitHub Pages ou no Service Worker.
  */
 export async function checkForAppUpdate(overridePagesUrl?: string): Promise<UpdateCheckResult> {
   const target = getAppTarget();
@@ -157,6 +323,19 @@ export async function checkForAppUpdate(overridePagesUrl?: string): Promise<Upda
 
   // 1) Localhost Desktop conectado ao servidor próprio
   if (target === 'localhost') {
+    if (pagesUrl) {
+      const checkUrl = validateOtaPagesUrl(pagesUrl);
+      if (!checkUrl.ok) {
+        return {
+          target,
+          available: false,
+          currentVersion,
+          remoteVersion: null,
+          pagesUrl,
+          error: checkUrl.error
+        };
+      }
+    }
     try {
       const serverCheck = await api.checkServerUpdate(pagesUrl || undefined);
       return {
@@ -180,7 +359,7 @@ export async function checkForAppUpdate(overridePagesUrl?: string): Promise<Upda
     }
   }
 
-  // 2) APK Android (Capacitor) — lê o manifesto OTA hospedado no GitHub Pages
+  // 2) APK Android (Capacitor) — lê o manifesto OTA hospedado em HTTPS no domínio autorizado
   if (target === 'apk') {
     if (!pagesUrl) {
       return {
@@ -190,12 +369,24 @@ export async function checkForAppUpdate(overridePagesUrl?: string): Promise<Upda
         remoteVersion: null,
         pagesUrl: '',
         error:
-          'Informe a URL do seu GitHub Pages abaixo para o APK baixar atualizações automaticamente.'
+          'Informe a URL HTTPS do seu GitHub Pages abaixo para o APK baixar atualizações automaticamente.'
+      };
+    }
+
+    const urlCheck = validateOtaPagesUrl(pagesUrl);
+    if (!urlCheck.ok) {
+      return {
+        target,
+        available: false,
+        currentVersion,
+        remoteVersion: null,
+        pagesUrl,
+        error: urlCheck.error
       };
     }
 
     try {
-      const url = `${pagesUrl}/ota/version.json?t=${Date.now()}`;
+      const url = `${urlCheck.normalized}/ota/version.json?t=${Date.now()}`;
       const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} ao acessar ${url}`);
@@ -207,7 +398,7 @@ export async function checkForAppUpdate(overridePagesUrl?: string): Promise<Upda
         available,
         currentVersion,
         remoteVersion: manifest.version || null,
-        pagesUrl,
+        pagesUrl: urlCheck.normalized,
         manifest
       };
     } catch (err) {
@@ -216,7 +407,7 @@ export async function checkForAppUpdate(overridePagesUrl?: string): Promise<Upda
         available: false,
         currentVersion,
         remoteVersion: null,
-        pagesUrl,
+        pagesUrl: urlCheck.normalized,
         error:
           err instanceof Error
             ? `Não foi possível verificar no GitHub: ${err.message}`
@@ -241,9 +432,22 @@ export async function checkForAppUpdate(overridePagesUrl?: string): Promise<Upda
       }
     }
 
-    const manifestUrl = pagesUrl
-      ? `${pagesUrl}/ota/version.json?t=${Date.now()}`
-      : `./ota/version.json?t=${Date.now()}`;
+    let manifestUrl = `./ota/version.json?t=${Date.now()}`;
+    if (pagesUrl) {
+      const urlCheck = validateOtaPagesUrl(pagesUrl);
+      if (!urlCheck.ok) {
+        return {
+          target,
+          available: false,
+          currentVersion,
+          remoteVersion: null,
+          pagesUrl,
+          error: urlCheck.error
+        };
+      }
+      manifestUrl = `${urlCheck.normalized}/ota/version.json?t=${Date.now()}`;
+    }
+
     const res = await fetch(manifestUrl, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
     if (!res.ok) {
       return {
@@ -286,11 +490,16 @@ export async function applyAppUpdate(
     if (!check.manifest) {
       throw new Error('Manifesto OTA não encontrado. Clique em Verificar primeiro.');
     }
-    if (!check.manifest.sha256) {
-      throw new Error('Manifesto OTA sem hash SHA-256 (checksum obrigatório no Android).');
+    if (!check.manifest.sha256 || !SHA256_HEX_RE.test(check.manifest.sha256)) {
+      throw new Error('Manifesto OTA sem hash SHA-256 válido (64 caracteres hex obrigatórios no Android).');
     }
-    const bundleUrl = resolveBundleUrl(check.manifest, check.pagesUrl);
-    onStatus?.(`Baixando v${check.manifest.version} do GitHub...`);
+
+    const bundleUrl = resolveAndValidateBundleUrl(check.manifest, check.pagesUrl);
+
+    onStatus?.('Validando integridade e assinatura do manifesto...');
+    await verifyManifestAsymmetricSignature(check.manifest);
+
+    onStatus?.(`Baixando v${check.manifest.version} via HTTPS...`);
     const { CapacitorUpdater } = await import('@capgo/capacitor-updater');
     const downloaded = await CapacitorUpdater.download({
       url: bundleUrl,

@@ -16,6 +16,10 @@ dist/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+*.keystore
+*.jks
+client/android/keystore.properties
+client/android/local.properties
 
 # Local media / optional directories
 assets/official/*

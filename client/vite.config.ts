@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const rootDir = resolve(__dirname, '..');
@@ -36,13 +36,57 @@ const defaultPagesUrl = (
   .trim()
   .replace(/\/+$/, '');
 
+function parseAllowedOtaHosts(pagesUrl: string): string[] {
+  const explicit = (readRootEnvVar('VITE_ALLOWED_OTA_HOSTS') || readRootEnvVar('ALLOWED_OTA_HOSTS'))
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  if (explicit.length > 0) return Array.from(new Set(explicit));
+  if (pagesUrl) {
+    try {
+      const parsed = new URL(pagesUrl);
+      if (parsed.protocol === 'https:' && parsed.hostname) {
+        return [parsed.hostname.toLowerCase()];
+      }
+    } catch {
+      // ignora URL inválida
+    }
+  }
+  return [];
+}
+
+const allowedOtaHosts = parseAllowedOtaHosts(defaultPagesUrl);
+const otaPublicKey = (
+  readRootEnvVar('VITE_OTA_PUBLIC_KEY') || readRootEnvVar('OTA_SIGNING_PUBLIC_KEY')
+)
+  .replace(/\\n/g, '\n')
+  .trim();
+
+/**
+ * Em `npm run dev` (somente servidor local de desenvolvimento), relaxa a <meta> CSP apenas para
+ * permitir o script inline do React Fast Refresh / HMR via WebSocket.
+ * No `vite build` (APK, GitHub Pages, PWA e Localhost produção), a CSP estrita de index.html permanece intacta!
+ */
+const devRelaxCspPlugin = (): Plugin => ({
+  name: 'dev-relax-csp-for-hmr',
+  apply: 'serve',
+  transformIndexHtml(html) {
+    return html.replace(
+      /<meta\s+http-equiv="Content-Security-Policy"[^>]*>/i,
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://api-assets.clashofclans.com; font-src 'self' data:; connect-src 'self' https: wss:; worker-src 'self';" />`
+    );
+  }
+});
+
 export default defineConfig({
   // Caminhos relativos permitem rodar o mesmo build em GitHub Pages (/repo/), Localhost (/) e APK OTA!
   base: './',
-  plugins: [react()],
+  plugins: [react(), devRelaxCspPlugin()],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
-    __DEFAULT_PAGES_URL__: JSON.stringify(defaultPagesUrl)
+    __DEFAULT_PAGES_URL__: JSON.stringify(defaultPagesUrl),
+    __ALLOWED_OTA_HOSTS__: JSON.stringify(allowedOtaHosts),
+    __OTA_PUBLIC_KEY__: JSON.stringify(otaPublicKey)
   },
   server: {
     host: true,

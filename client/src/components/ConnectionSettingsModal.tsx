@@ -4,6 +4,7 @@ import {
   Download,
   Globe,
   HardDrive,
+  Lock,
   RefreshCw,
   Server,
   Upload,
@@ -18,7 +19,10 @@ import {
   checkForAppUpdate,
   getAppTarget,
   getBuildVersion,
+  getPinnedOtaHosts,
   getTargetLabelPt,
+  isOtaSignatureEnforced,
+  validateOtaPagesUrl,
   type UpdateCheckResult
 } from '../utils/autoUpdater';
 
@@ -52,11 +56,32 @@ export const ConnectionSettingsModal: React.FC<ConnectionSettingsModalProps> = (
 
   const target = getAppTarget();
   const currentVersion = getBuildVersion();
+  const pinnedHosts = getPinnedOtaHosts();
+  const signatureEnforced = isOtaSignatureEnforced();
+
+  const validateRemoteHttps = (raw: string): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null; // vazio = mesma origem
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol !== 'https:') {
+        return 'Por segurança, a URL da API remota precisa usar HTTPS (https://).';
+      }
+      return null;
+    } catch {
+      return 'URL do servidor remoto inválida.';
+    }
+  };
 
   const handleTest = async () => {
-    setTesting(true);
     setErrorMsg(null);
     setStatusMsg(null);
+    const urlErr = validateRemoteHttps(remoteUrl);
+    if (urlErr) {
+      setErrorMsg(urlErr);
+      return;
+    }
+    setTesting(true);
     try {
       const health = await api.testRemoteServer(remoteUrl);
       setStatusMsg(
@@ -74,16 +99,38 @@ export const ConnectionSettingsModal: React.FC<ConnectionSettingsModalProps> = (
   };
 
   const handleSave = () => {
+    setErrorMsg(null);
+    if (mode === 'remote') {
+      const urlErr = validateRemoteHttps(remoteUrl);
+      if (urlErr) {
+        setErrorMsg(urlErr);
+        return;
+      }
+    }
+    if (githubPagesUrl.trim()) {
+      const otaCheck = validateOtaPagesUrl(githubPagesUrl);
+      if (!otaCheck.ok) {
+        setErrorMsg(otaCheck.error);
+        return;
+      }
+    }
     setConnectionSettings({ mode, remoteUrl, githubPagesUrl });
     onChanged();
     onClose();
   };
 
   const handleCheckUpdate = async () => {
-    setCheckingUpdate(true);
     setErrorMsg(null);
     setStatusMsg(null);
-    // Persiste a URL do GitHub Pages informada antes de checar
+    if (githubPagesUrl.trim()) {
+      const otaCheck = validateOtaPagesUrl(githubPagesUrl);
+      if (!otaCheck.ok) {
+        setErrorMsg(otaCheck.error);
+        return;
+      }
+    }
+    setCheckingUpdate(true);
+    // Persiste a URL do GitHub Pages validada antes de checar
     setConnectionSettings({ mode, remoteUrl, githubPagesUrl });
     try {
       const res = await checkForAppUpdate(githubPagesUrl);
@@ -284,15 +331,26 @@ export const ConnectionSettingsModal: React.FC<ConnectionSettingsModalProps> = (
 
             <div>
               <label className="mb-1 block text-[11px] text-slate-400">
-                URL base do GitHub Pages (onde ficam <code>/ota/version.json</code> e <code>/ota/bundle.zip</code>)
+                URL HTTPS do GitHub Pages (onde ficam <code>/ota/version.json</code> e <code>/ota/bundle.zip</code>)
               </label>
               <input
                 type="url"
                 value={githubPagesUrl}
                 onChange={(e) => setGithubPagesUrl(e.target.value)}
-                placeholder="https://seu-usuario.github.io/clash_of_clans_control_panel"
+                placeholder="https://pedroall.github.io/coc-control-panel"
                 className="input-field py-1.5 text-xs"
               />
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                <span className="inline-flex items-center gap-1 text-emerald-400">
+                  <Lock className="h-3 w-3" /> HTTPS + SHA-256 obrigatórios
+                </span>
+                {pinnedHosts.length > 0 && (
+                  <span>· Domínio fixado: <strong className="text-slate-200">{pinnedHosts.join(', ')}</strong></span>
+                )}
+                {signatureEnforced && (
+                  <span className="text-emerald-400">· Assinatura ECDSA P-256 ativa</span>
+                )}
+              </div>
             </div>
 
             {updateResult?.available && (

@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
  * Empacota client/dist em client/dist/ota/bundle.zip e gera client/dist/ota/version.json
- * com hash SHA-256 para atualização automática em:
+ * com hash SHA-256 (e assinatura assimétrica ECDSA P-256 quando OTA_SIGNING_PRIVATE_KEY estiver configurada)
+ * para atualização automática em:
  *   - APK Android (@capgo/capacitor-updater)
  *   - Servidor Desktop Localhost (server/src/services/selfUpdateService.ts)
  *   - GitHub Pages & PWA
  */
-import { createHash } from 'node:crypto';
+import { createHash, sign } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -67,7 +68,6 @@ const py = spawnSync('python3', ['-c', pyZipScript, DIST_DIR, BUNDLE_ZIP], {
 });
 
 if (py.status !== 0) {
-  // Fallback para binário zip caso python3 não esteja disponível
   const z = spawnSync('zip', ['-r', '-q', BUNDLE_ZIP, '.', '-x', 'ota/*', '.nojekyll'], {
     cwd: DIST_DIR,
     encoding: 'utf8'
@@ -82,6 +82,19 @@ const zipBytes = readFileSync(BUNDLE_ZIP);
 const sha256 = createHash('sha256').update(zipBytes).digest('hex');
 const sizeKb = (statSync(BUNDLE_ZIP).size / 1024).toFixed(1);
 
+// Assinatura assimétrica ECDSA P-256 (SHA-256 / IEEE-P1363 compatível com WebCrypto e Node)
+function loadPrivateSigningKey() {
+  const envKey = (process.env.OTA_SIGNING_PRIVATE_KEY || '').trim();
+  if (envKey) {
+    return envKey.replace(/\\n/g, '\n');
+  }
+  const localKeyPath = resolve(ROOT_DIR, 'certs/ota-signing-private.pem');
+  if (existsSync(localKeyPath)) {
+    return readFileSync(localKeyPath, 'utf8').trim();
+  }
+  return '';
+}
+
 const manifest = {
   version,
   buildDate: new Date().toISOString(),
@@ -90,10 +103,25 @@ const manifest = {
   releaseNotes
 };
 
+const privateKeyPem = loadPrivateSigningKey();
+if (privateKeyPem) {
+  const canonicalPayload = `coc-panel-ota-v1\n${version}\n${sha256}\n${bundleUrl}`;
+  const sigBuf = sign('sha256', Buffer.from(canonicalPayload, 'utf8'), {
+    key: privateKeyPem,
+    dsaEncoding: 'ieee-p1363'
+  });
+  manifest.signatureAlg = 'ECDSA-P256-SHA256';
+  manifest.signature = sigBuf.toString('base64');
+} else if ((process.env.OTA_REQUIRE_SIGNATURE || '').toLowerCase() === 'true') {
+  console.error('[OTA Pack] Erro: OTA_REQUIRE_SIGNATURE=true mas OTA_SIGNING_PRIVATE_KEY não foi encontrada.');
+  process.exit(1);
+}
+
 writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + '\n');
 
 console.log(`[OTA Pack] Bundle gerado com sucesso!`);
-console.log(`  Versão:   v${version}`);
-console.log(`  Arquivo:  ${BUNDLE_ZIP} (${sizeKb} KB)`);
-console.log(`  SHA-256:  ${sha256}`);
-console.log(`  Manifest: ${MANIFEST_PATH}`);
+console.log(`  Versão:     v${version}`);
+console.log(`  Arquivo:    ${BUNDLE_ZIP} (${sizeKb} KB)`);
+console.log(`  SHA-256:    ${sha256}`);
+console.log(`  Assinatura: ${manifest.signature ? 'ECDSA-P256-SHA256 (assinado)' : 'Não configurada (opcional: npm run ota:keygen)'}`);
+console.log(`  Manifest:   ${MANIFEST_PATH}`);

@@ -41,17 +41,39 @@ app.use((_req, res, next) => {
   next();
 });
 
+let configuredPagesOrigin: string | null = null;
+if (config.githubPagesUrl) {
+  try {
+    const parsed = new URL(config.githubPagesUrl);
+    if (parsed.protocol === 'https:') {
+      configuredPagesOrigin = parsed.origin;
+    }
+  } catch {
+    // ignora
+  }
+}
+
+function isAllowedCorsOrigin(origin: string): boolean {
+  if (config.corsOrigins.includes(origin)) return true;
+  if (configuredPagesOrigin && origin === configuredPagesOrigin) return true;
+
+  try {
+    const parsed = new URL(origin);
+    const isLocalHost = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    if (parsed.protocol === 'https:' && isLocalHost) return true;
+    if (parsed.protocol === 'capacitor:' && parsed.hostname === 'localhost') return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 app.use(
   cors({
     origin: (origin, cb) => {
-      // Permite chamadas sem Origin (apps nativos/Capacitor), localhost, GitHub Pages ou origens listadas no .env
-      if (
-        !origin ||
-        config.corsOrigins.includes(origin) ||
-        origin.startsWith('https://localhost') ||
-        origin.startsWith('capacitor://') ||
-        origin.endsWith('.github.io')
-      ) {
+      // Permite chamadas sem Origin (mesma origem / apps nativos), localhost HTTPS,
+      // a origem exata do seu GITHUB_PAGES_URL (nunca *.github.io genérico!) e CORS_ORIGIN do .env
+      if (!origin || isAllowedCorsOrigin(origin)) {
         cb(null, true);
         return;
       }

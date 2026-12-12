@@ -23,8 +23,12 @@ export interface AppConfig {
   sessionSecret: string;
   cocApiKey: string;
   cocApiBaseUrl: string;
-  /** URL opcional do GitHub Pages (ex: https://usuario.github.io/clash-control-panel) para auto-update do localhost */
+  /** URL opcional do GitHub Pages (ex: https://pedroall.github.io/coc-control-panel) para auto-update do localhost */
   githubPagesUrl: string;
+  /** Lista de hosts HTTPS autorizados para OTA (derivada automaticamente de GITHUB_PAGES_URL se omitida) */
+  allowedOtaHosts: string[];
+  /** Chave pública PEM ECDSA P-256 opcional para exigir assinatura digital nos manifestos OTA */
+  otaPublicKey: string;
 }
 
 const nodeEnv = (process.env.NODE_ENV as AppConfig['nodeEnv']) || 'development';
@@ -45,6 +49,25 @@ const corsOrigins = rawCors
   .map((s) => s.trim())
   .filter(Boolean);
 
+const githubPagesUrl = (process.env.GITHUB_PAGES_URL || '').trim().replace(/\/+$/, '');
+
+const explicitAllowedHosts = (process.env.ALLOWED_OTA_HOSTS || '')
+  .split(',')
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean);
+
+let derivedAllowedHosts = explicitAllowedHosts;
+if (derivedAllowedHosts.length === 0 && githubPagesUrl) {
+  try {
+    const parsed = new URL(githubPagesUrl);
+    if (parsed.protocol === 'https:' && parsed.hostname) {
+      derivedAllowedHosts = [parsed.hostname.toLowerCase()];
+    }
+  } catch {
+    // ignora
+  }
+}
+
 export const config: AppConfig = {
   nodeEnv,
   host: process.env.HOST || '0.0.0.0',
@@ -61,5 +84,7 @@ export const config: AppConfig = {
   sessionSecret: process.env.SESSION_SECRET?.trim() || dbEncryptionKey,
   cocApiKey: process.env.COC_API_KEY?.trim() || '',
   cocApiBaseUrl: process.env.COC_API_BASE_URL || 'https://api.clashofclans.com/v1',
-  githubPagesUrl: (process.env.GITHUB_PAGES_URL || '').trim().replace(/\/+$/, '')
+  githubPagesUrl,
+  allowedOtaHosts: Array.from(new Set(derivedAllowedHosts)),
+  otaPublicKey: (process.env.OTA_SIGNING_PUBLIC_KEY || '').replace(/\\n/g, '\n').trim()
 };

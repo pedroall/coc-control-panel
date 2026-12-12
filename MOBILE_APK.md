@@ -1,34 +1,33 @@
-# Build do APK Android Autônomo + Updates Automáticos OTA (Capacitor)
+# Build do APK Android Autônomo (Release Assinado) + Updates Automáticos OTA
 
 O **Clash Control Panel** roda **100% autônomo no celular**, sem depender de servidor backend nem de API externa:
-- Todos os algoritmos (`@coc-panel/shared`: agenda, prioridades, itens mágicos, medalhas de liga, minérios, importador JSON com Diff Visual) executam diretamente no dispositivo.
-- As contas ficam salvas localmente com backup/restauração JSON em 1 toque.
-- Conectar a um servidor/API remoto é **totalmente opcional** (configurável direto na barra superior em **Config & Updates**).
-- Suporte nativo a **Área de Transferência (1 toque para colar o JSON do Clash of Clans)** e **Notificações Locais Nativas do Android**.
-- **Updates Automáticos OTA via GitHub Pages (`@capgo/capacitor-updater`)**: o APK consulta `ota/version.json` no seu GitHub Pages, baixa `ota/bundle.zip`, extrai e atualiza toda a interface e algoritmos **sem precisar gerar ou reinstalar um novo APK** (mantendo todas as suas contas intactas!).
+- Todos os algoritmos (`@coc-panel/shared`) executam diretamente no dispositivo.
+- Contas salvas localmente com backup/restauração JSON em 1 toque (`android:allowBackup="false"`).
+- **Segurança endurecida em produção**:
+  - Build **Release** (`android:debuggable="false"`, `minifyEnabled true`, `shrinkResources true`) assinado com keystore privada RSA-4096.
+  - Tráfego HTTP em texto claro **desativado** (`cleartext: false` + `android:usesCleartextTraffic="false"`).
+  - Content Security Policy (CSP) estrita em `index.html`.
+  - **Updates Automáticos OTA via HTTPS** com host fixado (`VITE_ALLOWED_OTA_HOSTS`), **SHA-256 obrigatório** e suporte a **assinatura criptográfica assimétrica ECDSA P-256**.
 
 ---
 
-## Como gerar o `.apk`
+## Como gerar o `.apk` Release Assinado
 
 ### Pré-requisitos
-- **Java JDK 21 LTS** (ou JDK 17) — *O script `npm run android:apk` detecta automaticamente o JDK 21 sem precisar alterar o Java padrão do sistema.*
-- **Android SDK** — rode `npm run android:setup-sdk` para baixar e instalar automaticamente em `~/Android/Sdk`, ou configure `ANDROID_HOME` manualmente.
+- **Java JDK 21 LTS** (ou JDK 17) — detectado automaticamente por `npm run android:apk`.
+- **Android SDK** — rode `npm run android:setup-sdk` caso ainda não tenha em `~/Android/Sdk`.
 
 ### Comandos
 ```bash
-# A URL do GitHub Pages é lida automaticamente de GITHUB_PAGES_URL (ou VITE_PAGES_URL) no .env da raiz.
-# Opcionalmente, você pode sobrescrevê-la na linha de comando:
-# export VITE_PAGES_URL="https://seu-usuario.github.io/seu-repo"
+# 1. (Opcional, 1ª vez) Gerar keystore privada RSA-4096 em certs/android-release.keystore (gitignored)
+#    Se você pular este passo, `npm run android:apk` gera automaticamente na 1ª execução.
+npm run android:keystore
 
-# 1. Instalar o Android SDK caso ainda não tenha
-npm run android:setup-sdk
+# 2. (Opcional) Gerar par de chaves ECDSA P-256 para assinatura assimétrica dos bundles OTA
+npm run ota:keygen
 
-# 2. Compilar shared + frontend React e sincronizar com o projeto nativo client/android/
-npm run android:sync
-
-# 3. Compilar o APK Debug (gera em client/android/app/build/outputs/apk/debug/app-debug.apk)
+# 3. Compilar e gerar o APK Release Assinado (client/android/app/build/outputs/apk/release/app-release.apk)
 npm run android:apk
 ```
 
-Ou abra a pasta `client/android/` diretamente no **Android Studio** e clique em **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+Para build de depuração local (não distribuir): `npm run android:apk:debug`.

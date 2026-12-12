@@ -132,7 +132,17 @@ export async function initConnectionMode(): Promise<ConnectionSettings> {
 
 function getApiBaseUrl(overrideUrl?: string): string {
   const base = (overrideUrl ?? activeSettings.remoteUrl).trim().replace(/\/+$/, '');
-  return base ? `${base}/api` : '/api';
+  if (!base) return '/api';
+  let parsed: URL;
+  try {
+    parsed = new URL(base);
+  } catch {
+    throw new Error('URL da API remota inválida.');
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Segurança: apenas conexões HTTPS (https://) são permitidas para a API remota.');
+  }
+  return `${base}/api`;
 }
 
 async function remoteRequest<T>(path: string, init?: RequestInit, overrideUrl?: string): Promise<T> {
